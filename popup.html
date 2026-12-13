@@ -13,8 +13,8 @@ body{width:340px;margin:0;background:#0e0e12;color:#f3f4f6;font-family:system-ui
 .wrap{padding:12px 14px 14px}
 .sec{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:#8b8b99;margin:14px 0 7px}
 .sec:first-child{margin-top:0}
-.tabs{display:flex;gap:4px;background:#17171d;border:1px solid #25252f;padding:3px;border-radius:10px}
-.tab{flex:1;border:0;background:transparent;color:#a1a1b0;font-size:11px;font-weight:600;padding:6px 0;border-radius:7px;cursor:pointer}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;background:#17171d;border:1px solid #25252f;padding:3px;border-radius:10px}
+.tab{flex:1 0 22%;border:0;background:transparent;color:#a1a1b0;font-size:11px;font-weight:600;padding:6px 0;border-radius:7px;cursor:pointer}
 .tab:hover{color:#fff}.tab.on{background:#ff6b00;color:#111}
 .pane{display:none;margin-top:9px}.pane.on{display:block}
 .pane-note{color:#8b8b99;font-size:11px;margin-bottom:7px}
@@ -55,12 +55,12 @@ button#resetBtn:hover{background:#ff6b00;border-color:#ff6b00;color:#111}
   <div class="top">
     <div class="logo">C</div>
     <div><h3>Convose Customizer</h3><small>Themes and chat styles</small></div>
-    <span class="badge">v1.8.2</span>
+    <span class="badge">v1.9.0</span>
   </div>
 
   <div class="wrap">
     <div class="sec">Theme category</div>
-    <div class="tabs" id="catTabs"><button type="button" class="tab" data-cat="classic">Classic</button><button type="button" class="tab" data-cat="irc">IRC</button><button type="button" class="tab" data-cat="retro">Retro</button><button type="button" class="tab" data-cat="brutal">Brutal</button><button type="button" class="tab" data-cat="arcade">Arcade</button><button type="button" class="tab" data-cat="cyber">Cyber</button><button type="button" class="tab" data-cat="spooky">Spooky</button></div>
+    <div class="tabs" id="catTabs"><button type="button" class="tab" data-cat="classic">Classic</button><button type="button" class="tab" data-cat="irc">IRC</button><button type="button" class="tab" data-cat="retro">Retro</button><button type="button" class="tab" data-cat="brutal">Brutal</button><button type="button" class="tab" data-cat="arcade">Arcade</button><button type="button" class="tab" data-cat="cyber">Cyber</button><button type="button" class="tab" data-cat="spooky">Spooky</button><button type="button" class="tab" data-cat="xmas">Xmas</button></div>
     <div class="pane" data-pane="classic">
       <div class="pane-note">Dark colour themes</div>
       <div class="chips">
@@ -124,7 +124,16 @@ button#resetBtn:hover{background:#ff6b00;border-color:#ff6b00;color:#111}
         <button type="button" class="preset-chip" data-preset="witch-brew" data-cat="spooky"><span class="sw"><i style="background:#07120b"></i><i style="background:#0f2216"></i><i style="background:#9bf03a"></i></span><span class="nm">Witch Brew</span></button>
       </div>
     </div>
-    <div hidden><select id="themePreset"><option value="midnight-orange">Midnight Orange</option><option value="crimson-velvet">Crimson Velvet</option><option value="cyberpunk-neon">Cyberpunk Neon</option><option value="catppuccin-mocha">Catppuccin Mocha</option><option value="nord-frost">Nord Frost</option><option value="emerald-forest">Emerald Forest</option><option value="dracula-pro">Dracula Pro</option><option value="solarized-dark">Solarized Dark</option><option value="komanda-irc">Komanda IRC</option><option value="walnut-denim">Walnut Denim</option><option value="leather-brass">Leather Brass</option><option value="brushed-steel">Brushed Steel</option><option value="gumroad-pink">Gumroad Pink</option><option value="taxi-brutal">Taxi Yellow</option><option value="mint-brutal">Mint</option><option value="lilac-brutal">Lilac</option><option value="sky-brutal">Blue Sky</option><option value="tangerine-brutal">Tangerine</option><option value="ink-brutal">Ink Black</option><option value="sky-arcade">Sky Arcade</option><option value="castle-arcade">Castle Arcade</option><option value="cyber-hud">Cyber HUD</option><option value="night-city">Night City</option><option value="olive-union">Olive Union</option><option value="blood-crypt">Blood Crypt</option><option value="haunted-night">Haunted Night</option><option value="pumpkin-patch">Pumpkin Patch</option><option value="witch-brew">Witch Brew</option><option value="custom">Custom Colors</option></select></div>
+    <div class="pane" data-pane="xmas">
+      <div class="pane-note">Candy canes, snow, lights, Santa</div>
+      <div class="chips">
+        <button type="button" class="preset-chip" data-preset="candy-cane" data-cat="xmas"><span class="sw"><i style="background:#3b1053"></i><i style="background:#4b1e17"></i><i style="background:#e3263b"></i><i style="background:#1f8a4c"></i></span><span class="nm">Candy Cane</span></button>
+        <button type="button" class="preset-chip" data-preset="evergreen" data-cat="xmas"><span class="sw"><i style="background:#0a2015"></i><i style="background:#0f2d1d"></i><i style="background:#d62839"></i><i style="background:#e0a526"></i></span><span class="nm">Evergreen</span></button>
+        <button type="button" class="preset-chip" data-preset="frosty-night" data-cat="xmas"><span class="sw"><i style="background:#0a1430"></i><i style="background:#0f1f45"></i><i style="background:#7fc8f8"></i><i style="background:#e3263b"></i></span><span class="nm">Frosty Night</span></button>
+        <button type="button" class="preset-chip" data-preset="north-pole" data-cat="xmas"><span class="sw"><i style="background:#e9f3fa"></i><i style="background:#c41e3a"></i><i style="background:#ffffff"></i><i style="background:#1f8a4c"></i></span><span class="nm">North Pole</span></button>
+      </div>
+    </div>
+    <div hidden><select id="themePreset"><option value="midnight-orange">Midnight Orange</option><option value="crimson-velvet">Crimson Velvet</option><option value="cyberpunk-neon">Cyberpunk Neon</option><option value="catppuccin-mocha">Catppuccin Mocha</option><option value="nord-frost">Nord Frost</option><option value="emerald-forest">Emerald Forest</option><option value="dracula-pro">Dracula Pro</option><option value="solarized-dark">Solarized Dark</option><option value="komanda-irc">Komanda IRC</option><option value="walnut-denim">Walnut Denim</option><option value="leather-brass">Leather Brass</option><option value="brushed-steel">Brushed Steel</option><option value="gumroad-pink">Gumroad Pink</option><option value="taxi-brutal">Taxi Yellow</option><option value="mint-brutal">Mint</option><option value="lilac-brutal">Lilac</option><option value="sky-brutal">Blue Sky</option><option value="tangerine-brutal">Tangerine</option><option value="ink-brutal">Ink Black</option><option value="sky-arcade">Sky Arcade</option><option value="castle-arcade">Castle Arcade</option><option value="cyber-hud">Cyber HUD</option><option value="night-city">Night City</option><option value="olive-union">Olive Union</option><option value="blood-crypt">Blood Crypt</option><option value="haunted-night">Haunted Night</option><option value="pumpkin-patch">Pumpkin Patch</option><option value="witch-brew">Witch Brew</option><option value="candy-cane">Candy Cane</option><option value="evergreen">Evergreen</option><option value="frosty-night">Frosty Night</option><option value="north-pole">North Pole</option><option value="custom">Custom Colors</option></select></div>
 
     <div class="sec">Chat style</div>
     <label class="opt"><span class="opt-text"><span class="opt-name">IRC Chat Style <em>EXP</em></span><span class="opt-sub">Log lines like [21:03] nick: text</span></span><input type="checkbox" id="ircMode"><span class="switch"></span></label>
@@ -134,6 +143,8 @@ button#resetBtn:hover{background:#ff6b00;border-color:#ff6b00;color:#111}
     <label class="opt"><span class="opt-text"><span class="opt-name">Neo-Brutal Style <em>BOLD</em></span><span class="opt-sub">Flat colour, thick outlines</span></span><input type="checkbox" id="brutalMode"><span class="switch"></span></label>
     <label class="opt"><span class="opt-text"><span class="opt-name">Spooky Style <em>BOO</em></span><span class="opt-sub">Pumpkins, bats, cobwebs</span></span><input type="checkbox" id="spookyMode"><span class="switch"></span></label>
     <label class="opt"><span class="opt-text"><span class="opt-name">Blood Drips <em>GORE</em></span><span class="opt-sub">Spooky style: dripping blood, skull</span></span><input type="checkbox" id="spookyBlood"><span class="switch"></span></label>
+    <label class="opt"><span class="opt-text"><span class="opt-name">Christmas Style <em>XMAS</em></span><span class="opt-sub">Candy canes, snow caps, fairy lights</span></span><input type="checkbox" id="xmasMode"><span class="switch"></span></label>
+    <label class="opt"><span class="opt-text"><span class="opt-name">Snowfall</span><span class="opt-sub">Christmas style: falling snow</span></span><input type="checkbox" id="xmasSnow"><span class="switch"></span></label>
     <label class="opt"><span class="opt-text"><span class="opt-name">Style FX</span><span class="opt-sub">Glow, scanlines, textures (turn off for speed)</span></span><input type="checkbox" id="cyberFx"><span class="switch"></span></label>
 
     <div class="sec">Layout</div>

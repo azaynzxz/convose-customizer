@@ -181,6 +181,7 @@ Convose is built with **Next.js (App Router / Turbopack)** and **Tailwind CSS v4
 - **Customizer Sync Logic (`syncNativeTheme(settings)`)**:
   - Neo-Brutalist themes and custom themes with bright surfaces (`inkOn(bgColor) === "#111111" && inkOn(cardColor) === "#111111"`) automatically sync Convose's native theme to `"light"`.
   - Dark themes, IRC (`komanda-irc`), Arcade, Cyber, Skeuo, and Spooky automatically sync to `"dark"`.
+  - Christmas (`xmas`) uses the generic surface check, so `north-pole` syncs to `"light"` and the other Christmas presets to `"dark"`.
   - Updates `document.documentElement.setAttribute("data-theme", targetTheme)`, `localStorage.setItem("USER_SELECTED_THEME", targetTheme)`, and dispatches `window.dispatchEvent(new Event("convose:theme-change"))`.
   - Ensures Convose native popups, dropdowns, and un-customized subcomponents match the active preset tone.
 
@@ -233,7 +234,7 @@ A sci-fi / Jarvis-style HUD look (references: Cyberpunk 2077 chat UI, HUD elemen
 
 ## 4c. Experimental View: Skeuomorphic Style (`settings.skeuoMode`)
 
-Retro "real objects" look (denim, leather, paper, wood, brushed metal, glossy buttons). Priority: skeuo > arcade > brutal > spooky > cyber > irc.
+Retro "real objects" look (denim, leather, paper, wood, brushed metal, glossy buttons). Priority: skeuo > arcade > brutal > spooky > xmas > cyber > irc.
 
 1. **Entry point**: `buildSkeuoCss(settings, fontStack)`. Palette mapping: `bgColor` = wood tint, `sidebarColor` = denim, `cardColor` = paper, `bubbleColor` = partner bubble paper, `accentColor` = glossy highlight, `secondaryColor` = own bubble, `textColor` = ink on paper.
 2. **Sidebar & Interest Contrast Fix**:
@@ -279,6 +280,26 @@ Flat neo-brutalist aesthetic with high-contrast surfaces, solid black outlines, 
    - When `settings.ircMode` is true: compact IRC single-line layout is activated.
 4. **Auto-Contrast**: `inkOn(hex)` selects `#111111` or `#ffffff` for text on any surface. Automatically pairs with native `data-theme="light"` via `syncNativeTheme`.
 5. **Presets**: `gumroad-pink`, `taxi-brutal`, `mint-brutal`, `lilac-brutal`, `sky-brutal`, `tangerine-brutal`, `ink-brutal`.
+
+---
+
+## 4f. Experimental View: Christmas Style (`settings.xmasMode`)
+
+Candy-cane game UI look built from the art packs in `assets/*.eps` (candy UI kit, snowy wooden signs, Christmas shop, hand-drawn Santas).
+
+1. **Entry point**: `buildXmasCss(settings, fontStack)` in `content.js`. Palette: `bgColor` = night sky, `sidebarColor` = sidebar, `cardColor` = chat panel, `bubbleColor` = other bubbles, `accentColor` = candy red (stripes, header, mic), `secondaryColor` = own bubbles, `textColor` = text on dark surfaces.
+2. **Text contrast**: text on every surface goes through `inkFor()` (textColor on dark, dark chocolate on bright). Header and own bubbles use `inkOnPreferWhite()` so glossy red / green keep white text while it reaches 3:1.
+3. **Chat boxes**: candy-cane frame is a 5px transparent border with `padding-box` fill + `border-box` stripe gradient on the grid slot (strict child path). Snow cap with icicles is `${gridSlot}::before` (inline SVG data URI, `xmasSnowCap()`). Header and buttons use the `gloss` gradient. Bubble fills use `background-image` so Convose hover colours cannot override them.
+4. **Overlay**: `syncXmasOverlay()` injects `#convose-xmas-fx` on `<html>` (top frame only, `pointer-events: none`):
+   - Snowfall canvas (`startSnow()`, own code, no library) when `settings.xmasSnow` is on. About 40 fps, pauses in hidden tabs, one still frame with `prefers-reduced-motion`, and the loop stops itself when the canvas leaves the DOM. Snow is frosty blue on bright backgrounds.
+   - Decorations when Style FX (`cyberFx`) is on: twinkling fairy lights along the top (`xmasLights()`), candy-cane signpost + a random Santa pose bottom-left, gifts on a snow mound bottom-right.
+   - Rebuilt only when the `data-sig` (snow / decorations / snow colour) changes.
+5. **Suggestion cards** (`[data-suggestion-card]`, `data-part="profile-card"`): candy frame on the card itself, snow cap on the slot (`div:has(> [data-suggestion-card])::before`, because the card has `overflow: hidden`), Chewy name (`[data-part="card-name"]`), glossy Wave chip (`[data-part="chip"]`), frosted interest pills (`.rounded-[11px]`), dashed strip for the group last message (`div.mt-2.h-10`), placeholders `.skeleton-shimmer` tinted to `bubbleColor`.
+6. **Profile modal** (`[data-component="my-account"]`): candy frame + snow cap (`::before`), section labels (`div.mb-[13px].font-extrabold` and `.mb-4.font-bold.text-text-color`) in Chewy, fields with a 2.5px accent border (Chrome rounds borders down to whole device pixels at browser zoom below 100%, so 2px can show as 1px), glossy Add interests / `.bg-primary`, green "All" chip (`.bg-[#171717]`). Empty banners (`my-banner`, `profile-banner`, `group-banner` without `url(` in the inline style and without an `<img>`) get a winter night with snowy hills and a sign from the pack. Convose always sets `bg-cover` and an inline `background-color` on the banner, so do not exclude `.bg-cover` here.
+7. **Santa hats** (Style FX only): `xmasHat()` SVG as `::after` on the card avatar (`[data-suggestion-card] > div:first-child > div:first-child`, header row set to `overflow: visible`) and on the profile picture wrapper (`div:has(> [data-component="my-avatar"])`, already `relative`; do not make the `<label>` itself relative, its children are positioned against the wrapper).
+8. **Images**: `img/xmas/*.webp` (about 140 KB in total), cropped from the EPS packs, loaded with `chrome.runtime.getURL` and listed in `web_accessible_resources` in `manifest.json`. The source EPS files in `assets/` are not used at runtime.
+9. **Fonts**: `Chewy` (headings) + `Fredoka` (body) via the `xmas` entry in `GOOGLE_FONT_URLS`.
+10. **Presets**: `candy-cane`, `evergreen`, `frosty-night`, `north-pole` (light).
 
 ---
 

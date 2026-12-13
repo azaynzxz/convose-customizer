@@ -172,6 +172,27 @@ const THEME_PRESETS = {
     spookyMode: true, brutalMode: false, arcadeMode: false, skeuoMode: false, cyberMode: false, ircMode: false,
     bgColor: "#07120b", sidebarColor: "#0f2216", cardColor: "#112619", bubbleColor: "#1d3b28",
     accentColor: "#9bf03a", secondaryColor: "#6a2a9c", textColor: "#e4f5d8"
+  },
+  // Christmas packs
+  "candy-cane": {
+    xmasMode: true, xmasSnow: true,
+    bgColor: "#3b1053", sidebarColor: "#4b1e17", cardColor: "#2a0c39", bubbleColor: "#4a1d5e",
+    accentColor: "#e3263b", secondaryColor: "#1f8a4c", textColor: "#fff4ea"
+  },
+  "evergreen": {
+    xmasMode: true, xmasSnow: true,
+    bgColor: "#0a2015", sidebarColor: "#0f2d1d", cardColor: "#0c2418", bubbleColor: "#1a3f2b",
+    accentColor: "#d62839", secondaryColor: "#e0a526", textColor: "#fff6e6"
+  },
+  "frosty-night": {
+    xmasMode: true, xmasSnow: true,
+    bgColor: "#0a1430", sidebarColor: "#0f1f45", cardColor: "#0d1a3a", bubbleColor: "#1b2f5e",
+    accentColor: "#7fc8f8", secondaryColor: "#e3263b", textColor: "#eaf6ff"
+  },
+  "north-pole": {
+    xmasMode: true, xmasSnow: true,
+    bgColor: "#e9f3fa", sidebarColor: "#c41e3a", cardColor: "#ffffff", bubbleColor: "#eef4f8",
+    accentColor: "#d62839", secondaryColor: "#1f8a4c", textColor: "#2b1b17"
   },  // Arcade packs: bright 8-bit look (own style, no other chat style)
   "sky-arcade": {
     arcadeMode: true, skeuoMode: false, cyberMode: false, ircMode: false,
@@ -234,6 +255,8 @@ const defaultSettings = {
   brutalMode: false,
   spookyMode: false,
   spookyBlood: false,
+  xmasMode: false,
+  xmasSnow: true,
   cyberFx: true,
   bgColor: "#0a0a0a",
   sidebarColor: "#121212",
@@ -374,7 +397,7 @@ if (presetSelect) {
     const current = getCurrentSettingsFromInputs();
     current.themePreset = chosen;
     if (THEME_PRESETS[chosen]) {
-      Object.assign(current, { ircMode: false, cyberMode: false, skeuoMode: false, arcadeMode: false, brutalMode: false, spookyMode: false, spookyBlood: false }, THEME_PRESETS[chosen]);
+      Object.assign(current, { ircMode: false, cyberMode: false, skeuoMode: false, arcadeMode: false, brutalMode: false, spookyMode: false, spookyBlood: false, xmasMode: false }, THEME_PRESETS[chosen]);
     }
     saveAndPush(current);
   });
@@ -387,7 +410,7 @@ presetChips.forEach((chip) => {
     if (!chosen || !THEME_PRESETS[chosen]) return;
     const current = getCurrentSettingsFromInputs();
     current.themePreset = chosen;
-    Object.assign(current, { ircMode: false, cyberMode: false, skeuoMode: false, arcadeMode: false, brutalMode: false, spookyMode: false, spookyBlood: false }, THEME_PRESETS[chosen]);
+    Object.assign(current, { ircMode: false, cyberMode: false, skeuoMode: false, arcadeMode: false, brutalMode: false, spookyMode: false, spookyBlood: false, xmasMode: false }, THEME_PRESETS[chosen]);
     saveAndPush(current);
   });
 });
@@ -404,7 +427,7 @@ keys.forEach((key) => {
       updated.themePreset = "custom";
     }
     // IRC, Cyber and Skeuomorphic are three different chat looks: only one can be on
-    const modeKeys = ["ircMode", "cyberMode", "skeuoMode", "arcadeMode", "brutalMode", "spookyMode"];
+    const modeKeys = ["ircMode", "cyberMode", "skeuoMode", "arcadeMode", "brutalMode", "spookyMode", "xmasMode"];
     if (modeKeys.includes(key) && updated[key]) {
       modeKeys.forEach((k) => {
         if (k !== key) updated[k] = false;

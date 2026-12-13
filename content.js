@@ -11,6 +11,8 @@
     brutalMode: false,
     spookyMode: false,
     spookyBlood: false,
+    xmasMode: false,
+    xmasSnow: true,
     cyberFx: true,
     bgColor: "#0a0a0a",
     sidebarColor: "#121212",
@@ -45,20 +47,23 @@
     "skeuo": "https://fonts.googleapis.com/css2?family=Pacifico&display=swap",
     "brutal": "https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap",
     "arcade": "https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Nunito:wght@600;700;800&display=swap",
-    "spooky": "https://fonts.googleapis.com/css2?family=Creepster&family=Nunito:wght@600;700;800&display=swap"
+    "spooky": "https://fonts.googleapis.com/css2?family=Creepster&family=Nunito:wght@600;700;800&display=swap",
+    "xmas": "https://fonts.googleapis.com/css2?family=Chewy&family=Fredoka:wght@500;600;700&display=swap"
   };
 
   const CYBER_HUD_ID = "convose-cyber-hud";
   const SKEUO_DEFS_ID = "convose-skeuo-defs";
   const SKEUO_FX_ID = "convose-skeuo-fx";
   const SPOOKY_FX_ID = "convose-spooky-fx";
+  const XMAS_FX_ID = "convose-xmas-fx";
 
-  // Only one chat style can be active. Priority: skeuo > cyber > irc.
+  // Only one chat style can be active. Priority: skeuo > arcade > brutal > spooky > xmas > cyber > irc.
   function activeMode(s) {
     if (s.skeuoMode) return "skeuo";
     if (s.arcadeMode) return "arcade";
     if (s.brutalMode) return "brutal";
     if (s.spookyMode) return "spooky";
+    if (s.xmasMode) return "xmas";
     if (s.cyberMode) return "cyber";
     if (s.ircMode || s.themePreset === "komanda-irc") return "irc";
     return "";
@@ -1182,6 +1187,8 @@
     ${activeMode(settings) === "brutal" ? buildBrutalCss(settings, fontStack) : ""}
 
     ${activeMode(settings) === "spooky" ? buildSpookyCss(settings, fontStack) : ""}
+
+    ${activeMode(settings) === "xmas" ? buildXmasCss(settings, fontStack) : ""}
   `;
   }
 
@@ -2024,6 +2031,16 @@
     const darkText = (L + 0.05) / 0.05;      // contrast of black text
     const lightText = 1.05 / (L + 0.05);     // contrast of white text
     return darkText >= lightText ? "#111111" : "#ffffff";
+  }
+
+  // Like inkOn, but keeps white text while it still reaches 3:1 (bold text on glossy candy buttons).
+  function inkOnPreferWhite(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "").trim());
+    if (!m) return inkOn(hex);
+    const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const n = parseInt(m[1], 16);
+    const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+    return 1.05 / (L + 0.05) >= 3 ? "#ffffff" : "#111111";
   }
 
   function buildSkeuoCss(settings, fontStack) {
@@ -3980,6 +3997,924 @@
     `;
   }
 
+  /* =============================================================
+     CHRISTMAS STYLE (settings.xmasMode)
+     Look taken from the bundled art packs (img/xmas, exported from assets/*.eps):
+     candy-cane frames and glossy red / green buttons (candy UI kit), snow caps with
+     icicles on every chat box (snowy signs), hanging fairy lights, gifts on a snow
+     mound and a Santa in a random pose (shop and Santa packs).
+     Decorations and the snowfall canvas live in one fixed overlay
+     (#convose-xmas-fx, top frame only, pointer-events none), never inside React's tree.
+     Palette: bgColor = night sky, sidebarColor = sidebar, cardColor = chat panel,
+     bubbleColor = other bubbles, accentColor = candy red (stripes, header),
+     secondaryColor = own bubbles, textColor = text on dark surfaces.
+     ============================================================= */
+
+  const XMAS_SANTAS = ["santa-sack", "santa-sit", "santa-cocoa", "santa-gifts", "santa-wave"];
+
+  function xmasImg(name) {
+    try {
+      return chrome.runtime.getURL("img/xmas/" + name + ".webp");
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function svgUrl(svg) {
+    return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  }
+
+  // Snow cap with icicles, tiled along the top edge of each chat box.
+  function xmasSnowCap() {
+    const top = "M0 9 Q8 2 18 6 Q28 10 38 5 Q50 0 60 6 Q70 11 82 5 Q94 0 104 6 Q113 10 120 9";
+    const icicles = "L120 12 L112 12 L109 19 L106 12 L84 12 L80 22 L76 12 L52 12 L49 17 L46 12 L22 12 L18 21 L14 12 L0 12 Z";
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 24" width="120" height="24">' +
+      '<path d="' + top + ' L120 14 L0 14 Z" fill="#9fcbe8" transform="translate(0 2)"/>' +
+      '<path d="' + top + ' ' + icicles + '" fill="#f6fbff"/>' +
+      '<path d="M14 12 L18 21 L16 12 Z M76 12 L80 22 L78 12 Z" fill="#cfe8f8"/>' +
+      '<path d="M6 7 Q14 3 22 6" stroke="#ffffff" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>';
+  }
+
+  // Fairy lights along the top of the screen. glow: 0 = wire and bulbs, 1 / 2 = halo for odd / even bulbs.
+  function xmasLights(glow) {
+    const bulbs = [[20, 8.4, "#ff3b4a"], [50, 12.3, "#ffd23f"], [90, 12.3, "#3ddc84"], [120, 8.4, "#4cc3ff"]];
+    let s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 34" width="140" height="34">';
+    if (!glow) {
+      s += '<path d="M0 4 Q70 22 140 4" stroke="#1d3b22" stroke-width="1.6" fill="none"/>';
+      bulbs.forEach(([x, y, c]) => {
+        s += '<rect x="' + (x - 2.2) + '" y="' + (y - 1) + '" width="4.4" height="4" rx="1" fill="#2c4a2f"/>' +
+          '<ellipse cx="' + x + '" cy="' + (y + 8) + '" rx="3.6" ry="5.4" fill="' + c + '"/>' +
+          '<ellipse cx="' + (x - 1.2) + '" cy="' + (y + 6) + '" rx="1" ry="1.8" fill="#ffffff" opacity=".7"/>';
+      });
+    } else {
+      s += '<defs><radialGradient id="g"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".35" stop-color="#fff6c8" stop-opacity=".45"/><stop offset="1" stop-color="#fff6c8" stop-opacity="0"/></radialGradient></defs>';
+      bulbs.forEach(([x, y], i) => {
+        if (i % 2 === glow - 1) s += '<circle cx="' + x + '" cy="' + (y + 8) + '" r="11" fill="url(#g)"/>';
+      });
+    }
+    return s + "</svg>";
+  }
+
+  // Santa hat in the style of the hand-drawn Santa pack, worn by avatars on cards and in the profile modal.
+  function xmasHat() {
+    const line = 'stroke="#6e0d14" stroke-width="2.5" stroke-linejoin="round"';
+    let dots = "";
+    [[9, 41], [15, 45], [21, 40], [27, 44], [33, 41], [39, 45], [54, 25], [58, 30]].forEach(([x, y]) => {
+      dots += '<circle cx="' + x + '" cy="' + y + '" r="1.1" fill="#c9c2c2"/>';
+    });
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 66 52" width="66" height="52">' +
+      '<path d="M10 40 C12 22 22 9 38 6 C50 4 58 12 58 24 C54 18 48 17 44 20 C38 25 36 33 36 40 Z" fill="#e3263b" ' + line + "/>" +
+      '<path d="M17 35 C21 22 28 14 39 11" stroke="#ff7682" stroke-width="3" fill="none" stroke-linecap="round" opacity=".75"/>' +
+      '<rect x="3" y="35" width="44" height="14" rx="7" fill="#ffffff" ' + line + "/>" +
+      '<circle cx="57" cy="27" r="7" fill="#ffffff" ' + line + "/>" + dots + "</svg>";
+  }
+
+  // Snowy hills along the bottom of an empty profile banner.
+  function xmasHills() {
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 40" width="240" height="40" preserveAspectRatio="none">' +
+      '<path d="M0 22 Q40 6 80 20 Q120 34 160 18 Q200 4 240 22 L240 40 L0 40 Z" fill="#cfe6f6"/>' +
+      '<path d="M0 30 Q50 16 100 28 Q150 40 200 26 Q222 20 240 28 L240 40 L0 40 Z" fill="#f6fbff"/></svg>';
+  }
+
+  function xmasFxMarkup() {
+    const santa = XMAS_SANTAS[Math.floor(Math.random() * XMAS_SANTAS.length)];
+    const img = (cls, name) => '<img class="' + cls + '" alt="" draggable="false" src="' + xmasImg(name) + '">';
+    return '<div class="xm-lights"></div><div class="xm-lights xm-glow xm-glow-a"></div><div class="xm-lights xm-glow xm-glow-b"></div>' +
+      '<div class="xm-left">' + img("xm-post", "signpost") + img("xm-santa", santa) + "</div>" +
+      '<div class="xm-pile">' + img("xm-mound", "snow-mound") + img("xm-g1", "gift-purple") + img("xm-g2", "gift-blue") +
+      img("xm-g3", "gift-green") + img("xm-g4", "gift-orange") + "</div>";
+  }
+
+  // Lightweight canvas snowfall: no library, about 40 fps, pauses in hidden tabs,
+  // one still frame when the OS asks for reduced motion, stops itself once the canvas is removed.
+  function startSnow(canvas, color) {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const reduce = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    let w = 0;
+    let h = 0;
+    let flakes = [];
+    let last = 0;
+    let clock = 0;
+
+    // Six-armed crystal drawn once, then stamped for the nearest flakes
+    const sprite = document.createElement("canvas");
+    sprite.width = sprite.height = 32;
+    const sc = sprite.getContext("2d");
+    sc.translate(16, 16);
+    sc.strokeStyle = color;
+    sc.lineCap = "round";
+    sc.lineWidth = 2;
+    for (let i = 0; i < 6; i++) {
+      sc.rotate(Math.PI / 3);
+      sc.beginPath();
+      sc.moveTo(0, 0); sc.lineTo(0, -13);
+      sc.moveTo(0, -7); sc.lineTo(-4, -11);
+      sc.moveTo(0, -7); sc.lineTo(4, -11);
+      sc.stroke();
+    }
+
+    const make = (anywhere) => {
+      const z = Math.random();
+      return {
+        x: Math.random() * w,
+        y: anywhere ? Math.random() * h : -12,
+        z,
+        r: 0.8 + z * 2.4,
+        vy: 16 + z * 44,
+        sway: 6 + Math.random() * 22,
+        phase: Math.random() * Math.PI * 2,
+        freq: 0.4 + Math.random() * 0.9,
+        a: 0.35 + z * 0.55,
+        crystal: z > 0.86,
+        rot: Math.random() * Math.PI * 2,
+        vr: (Math.random() - 0.5) * 1.4
+      };
+    };
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const target = Math.round(Math.min(170, Math.max(45, (w * h) / 10000)));
+      while (flakes.length < target) flakes.push(make(true));
+      flakes.length = target;
+      if (reduce) draw(0);
+    };
+
+    function draw(dt) {
+      clock += dt;
+      const wind = Math.sin(clock * 0.13) * 14 + Math.sin(clock * 0.41) * 5;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = color;
+      for (const f of flakes) {
+        f.y += f.vy * dt;
+        f.x += wind * (0.3 + f.z) * dt;
+        f.phase += f.freq * dt;
+        f.rot += f.vr * dt;
+        if (f.y > h + 12) Object.assign(f, make(false));
+        if (f.x > w + 20) f.x -= w + 40;
+        else if (f.x < -20) f.x += w + 40;
+        const x = f.x + Math.sin(f.phase) * f.sway;
+        ctx.globalAlpha = f.a;
+        if (f.crystal) {
+          const s = 5 + f.r * 3;
+          ctx.save();
+          ctx.translate(x, f.y);
+          ctx.rotate(f.rot);
+          ctx.drawImage(sprite, -s / 2, -s / 2, s, s);
+          ctx.restore();
+        } else {
+          ctx.beginPath();
+          ctx.arc(x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function frame(t) {
+      if (!canvas.isConnected) {
+        window.removeEventListener("resize", resize);
+        return;
+      }
+      requestAnimationFrame(frame);
+      if (document.hidden || t - last < 24) return;
+      const dt = last ? Math.min(0.05, (t - last) / 1000) : 0.016;
+      last = t;
+      draw(dt);
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+    if (!reduce) requestAnimationFrame(frame);
+  }
+
+  function buildXmasCss(settings, fontStack) {
+    const BG = settings.bgColor;
+    const SIDE = settings.sidebarColor;
+    const PAPER = settings.cardColor;
+    const PB = settings.bubbleColor;
+    const A = settings.accentColor;
+    const S = settings.secondaryColor || "#1f8a4c";
+    const fx = settings.cyberFx !== false;
+    const GOLD = "#ffd166";
+    const SNOW = "#ffffff";
+    const head = '"Chewy", "Fredoka", "Comic Sans MS", cursive';
+    const body = fontStack || '"Fredoka", "Nunito", "Segoe UI", Arial, sans-serif';
+    const shade = (c, b) => `color-mix(in srgb, ${c}, black ${b}%)`;
+    const tone = (c, w) => `color-mix(in srgb, ${c}, white ${w}%)`;
+    const rgba = (c, pct) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
+    // Text follows the surface it sits on: textColor on dark surfaces, dark chocolate on bright ones
+    const textIsLight = inkOn(settings.textColor) === "#111111";
+    const LIGHT = textIsLight ? settings.textColor : "#fff8ef";
+    const DARK = textIsLight ? "#2b1b17" : settings.textColor;
+    const inkFor = (c) => (inkOn(c) === "#111111" ? DARK : LIGHT);
+    const iPaper = inkFor(PAPER);
+    const iPB = inkFor(PB);
+    const iSide = inkFor(SIDE);
+    const iA = inkOnPreferWhite(A);
+    const iS = inkOnPreferWhite(S);
+    const sideHl = inkOn(SIDE) === "#ffffff" ? GOLD : shade(A, 10);
+    const paperHl = inkOn(PAPER) === "#ffffff" ? GOLD : shade(A, 5);
+    const stripe = (deg, size) => `repeating-linear-gradient(${deg}, ${SNOW} 0 ${size}px, ${A} ${size}px ${size * 2}px)`;
+    const gloss = "linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 46%, rgba(0, 0, 0, 0) 52%, rgba(0, 0, 0, 0.1) 100%)";
+    const gridSlot = '[data-component="suggestions-grid"] > div:not(.fixed) > div.relative.block.size-full > div[data-chat-id]';
+    const pill = `html [data-chatbox] button.border[class*="rounded"]:not([data-component="mic-button"]),
+      aside[data-component="sidebar"] [data-component="add-interest-input"],
+      html aside[data-component="sidebar"] > div.absolute.bottom-2 :is(button, a)`;
+
+    return `
+      /* =========================================================
+         CHRISTMAS STYLE: candy canes, snow caps, fairy lights
+         ========================================================= */
+
+      :root,
+      :host,
+      html,
+      html[data-theme="dark"],
+      html[data-theme="light"] {
+        --call-screen-inchat-bg: ${shade(PAPER, 35)} !important;
+        --color-call-screen-inchat-bg: ${shade(PAPER, 35)} !important;
+        --card-header-in-call-bg: ${A} !important;
+        --msg-date-label-color: ${iPaper} !important;
+        --msg-time-label-color: ${iPaper} !important;
+        --color-msg-date-label-color: ${iPaper} !important;
+        --color-msg-time-label-color: ${iPaper} !important;
+      }
+
+      html {
+        background-color: ${BG} !important;
+      }
+
+      html body,
+      [data-component="suggestions-grid"] {
+        background-color: ${BG} !important;
+        background-image:
+          radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.6px),
+          radial-gradient(ellipse at 50% 115%, rgba(255, 255, 255, 0.14), transparent 55%),
+          radial-gradient(ellipse at 88% -5%, ${rgba(S, 26)}, transparent 50%),
+          radial-gradient(ellipse at 10% 0%, ${rgba(A, 16)}, transparent 45%) !important;
+        background-size: 22px 22px, auto, auto, auto !important;
+      }
+
+      [data-component="suggestions-grid"]:not(.fixed):not(.absolute) {
+        position: relative !important;
+      }
+
+      [data-component="suggestions-grid"] > div:not(.fixed) {
+        position: relative;
+        z-index: 1;
+      }
+
+      [data-component="suggestions-grid"]::before,
+      [data-component="suggestions-grid"]::after { display: none !important; }
+
+      /* Chat box: candy-cane frame (border-box stripes behind a padding-box fill) */
+      ${gridSlot},
+      ${gridSlot}.bg-modal-input-border-focus-color {
+        border-radius: 16px !important;
+        border: 5px solid transparent !important;
+        padding: 0 !important;
+        background:
+          linear-gradient(${PAPER}, ${PAPER}) padding-box,
+          ${stripe("-45deg", 7)} border-box !important;
+        box-shadow: 0 5px 0 ${shade(A, 45)}, 0 10px 22px rgba(0, 0, 0, 0.35) !important;
+      }
+
+      ${gridSlot}.bg-modal-input-border-focus-color {
+        box-shadow: 0 5px 0 ${shade(A, 45)}, 0 0 0 2px ${GOLD}, 0 0 22px ${rgba(GOLD, 45)} !important;
+      }
+
+      /* Snow cap with icicles resting on top of every chat box */
+      ${gridSlot}::before {
+        content: "";
+        position: absolute;
+        left: -8px;
+        right: -8px;
+        top: -13px;
+        height: 24px;
+        background: ${svgUrl(xmasSnowCap())} repeat-x 0 0 / 120px 24px;
+        filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.18));
+        pointer-events: none;
+        z-index: 6;
+      }
+
+      [data-chatbox],
+      [data-chatbox] > div,
+      [data-chatbox] > div > div {
+        border-radius: 11px !important;
+      }
+
+      [data-chatbox] {
+        font-family: ${body};
+      }
+
+      /* Header: glossy candy button */
+      html [data-chatbox] [data-component="group-card-header"],
+      html [data-chatbox] header {
+        position: relative !important;
+        background-color: ${A} !important;
+        background-image: ${gloss} !important;
+        border-bottom: 3px solid ${shade(A, 35)} !important;
+        box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35) !important;
+        border-radius: 11px 11px 0 0 !important;
+      }
+
+      [data-chatbox] [data-component="group-card-header"]::before,
+      [data-chatbox] header::before { background: transparent !important; }
+
+      [data-chatbox] header::after { border-bottom: none !important; }
+
+      html [data-chatbox] [data-component="group-card-header"] p,
+      html [data-chatbox] header [data-cy-title] {
+        font-family: ${head} !important;
+        font-size: 19px !important;
+        font-weight: 400 !important;
+        letter-spacing: 0.03em !important;
+        color: ${iA} !important;
+        text-shadow: 0 2px 0 ${shade(A, 40)} !important;
+      }
+
+      html [data-chatbox] header button,
+      html [data-chatbox] header svg { color: ${iA} !important; filter: none !important; }
+
+      html [data-chatbox] header img {
+        border-radius: 50% !important;
+        box-shadow: 0 0 0 2px ${SNOW}, 0 0 0 4px ${shade(A, 35)} !important;
+      }
+
+      /* Message area */
+      [data-chatbox] .bg-chat-message-list-bg,
+      [data-chatbox] .bg-group-card-chat-screen-bg {
+        background:
+          radial-gradient(ellipse at 50% 0%, ${rgba(A, 10)}, transparent 60%),
+          ${PAPER} !important;
+        box-shadow: none !important;
+      }
+
+      /* Date and time separators: little green-and-red tags */
+      .text-msg-date-label-color,
+      .text-msg-time-label-color,
+      [data-chatbox] .text-msg-date-label-color,
+      [data-chatbox] .text-msg-time-label-color {
+        color: ${iPaper} !important;
+        font-family: ${head} !important;
+        font-size: 14px !important;
+        letter-spacing: 0.04em;
+      }
+
+      [data-chatbox] div.text-msg-date-label-color,
+      [data-chatbox] div.text-msg-time-label-color {
+        background-color: ${rgba(S, 22)} !important;
+        border: 1.5px dashed ${rgba(A, 60)} !important;
+        border-radius: 99px !important;
+        padding: 1px 14px !important;
+        width: fit-content !important;
+        margin: 6px auto !important;
+      }
+
+      ${settings.ircMode ? `
+        /* Explicit IRC Mode in Christmas */
+        [data-msg-row] > div.mt-\\[4px\\].h-\\[16px\\],
+        [data-msg-row] img.size-\\[30px\\],
+        [data-msg-row] > div > div.flex.items-baseline.gap-\\[6px\\],
+        [data-msg-row] > div > p.block.w-fit.text-left.text-\\[11px\\].font-bold,
+        [data-msg-row] span.invisible.absolute.right-full {
+          display: none !important;
+        }
+
+        [data-msg-row] {
+          min-height: 24px;
+          padding-top: 2px !important;
+          padding-bottom: 2px !important;
+        }
+
+        [data-msg-row][data-irc-mine="true"] [data-msg-actions].contents {
+          display: inline-flex !important;
+          order: 10 !important;
+          margin-left: auto !important;
+        }
+
+        html [data-msg-row] [data-msg-bubble="true"][data-cy-first="true"]:not([data-message-type="image"]):not([data-message-type="intro"])::before {
+          display: block;
+          content: attr(data-cy-nick) "   " attr(data-cy-time);
+          font-family: ${head};
+          font-size: 13px;
+          letter-spacing: 0.04em;
+          color: ${iPB};
+          opacity: 0.8;
+        }
+
+        html [data-msg-row][data-irc-mine="true"] [data-msg-bubble="true"][data-cy-first="true"]:not([data-message-type="image"])::before {
+          display: block;
+          content: attr(data-cy-nick) "   " attr(data-cy-time);
+          color: ${iS};
+        }
+      ` : `
+        /* Christmas chat with avatars and right-aligned own bubbles */
+        html [data-chatbox] [data-msg-row] img.size-\\[30px\\] {
+          border-radius: 50% !important;
+          box-shadow: 0 0 0 2px ${SNOW}, 0 0 0 3.5px ${A} !important;
+        }
+
+        html [data-chatbox] [data-msg-row] div.flex.items-baseline.gap-\\[6px\\] p {
+          font-family: ${body} !important;
+          font-size: 12px !important;
+          color: ${paperHl} !important;
+          font-weight: 700 !important;
+        }
+
+        html [data-chatbox] [data-msg-row] div.flex.items-baseline.gap-\\[6px\\] span {
+          font-family: ${body} !important;
+          font-size: 10px !important;
+          color: ${rgba(iPaper, 60)} !important;
+        }
+      `}
+
+      /* Bubbles: frosted for others, glossy candy for own (fill via background-image beats Convose hover colours) */
+      html [data-msg-row] [data-msg-bubble="true"]:not([data-message-type="intro"]) {
+        border: 2px solid ${rgba(iPB, 14)} !important;
+        border-radius: 16px !important;
+        box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18) !important;
+        background-color: ${PB} !important;
+        background-image: linear-gradient(${PB}, ${PB}) !important;
+        color: ${iPB} !important;
+        opacity: 1 !important;
+      }
+
+      html [data-msg-row][data-irc-mine="true"] [data-msg-bubble="true"]:not([data-message-type="intro"]) {
+        background-color: ${S} !important;
+        background-image: ${gloss}, linear-gradient(${S}, ${S}) !important;
+        border-color: ${shade(S, 30)} !important;
+        box-shadow: 0 2px 0 ${shade(S, 45)}, inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
+        color: ${iS} !important;
+      }
+
+      html [data-msg-row] [data-msg-bubble="true"][data-message-type="image"] {
+        background-image: none !important;
+        background-color: transparent !important;
+      }
+
+      html [data-msg-row] [data-msg-bubble="true"] > div.block {
+        font-family: ${body} !important;
+        font-weight: 500 !important;
+        text-shadow: none !important;
+      }
+
+      html [data-msg-row] [data-msg-bubble="true"] a { color: ${inkOn(PB) === "#111111" ? shade(A, 10) : tone(A, 35)} !important; }
+      html [data-msg-row][data-irc-mine="true"] [data-msg-bubble="true"] a { color: ${iS} !important; text-decoration: underline !important; }
+
+      [data-component="chat-message-reply"] > div.bg-msg-bubble-reply-bg {
+        background: ${rgba(PB, 70)} !important;
+        border: 1px solid ${rgba(iPB, 14)} !important;
+        border-left: 4px solid ${A} !important;
+        box-shadow: none !important;
+        color: ${iPB} !important;
+      }
+
+      [data-msg-reactions],
+      .bg-buble-reaction-bg,
+      .group\\/smart > div > div {
+        background: ${PB} !important;
+        border: 1px solid ${rgba(A, 45)} !important;
+        box-shadow: none !important;
+        color: ${iPB} !important;
+      }
+
+      .bg-buble-reacted-bg,
+      [data-msg-reactions].bg-buble-reacted-bg {
+        background: ${A} !important;
+        border-color: ${shade(A, 35)} !important;
+        color: ${iA} !important;
+      }
+
+      /* Input bar: candy stripe along the top edge */
+      [data-component="chat-input"] {
+        background:
+          ${stripe("-45deg", 5)} top / 100% 4px no-repeat,
+          ${shade(PAPER, 10)} !important;
+        border-top: none !important;
+        padding-top: 4px !important;
+        box-shadow: none !important;
+      }
+
+      [data-component="chat-input"] .bg-input-text-msg-form {
+        background: ${PB} !important;
+        border: 2px solid ${rgba(A, 45)} !important;
+        box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.12) !important;
+        border-radius: 14px !important;
+      }
+
+      [data-component="chat-input"] textarea,
+      [data-component="chat-input"] input,
+      [data-component="chat-input"] [contenteditable] {
+        color: ${iPB} !important;
+        font-family: ${body} !important;
+      }
+
+      [data-component="chat-input"] ::placeholder {
+        color: ${rgba(iPB, 45)} !important;
+      }
+
+      [data-component="chat-input"] svg {
+        color: ${inkOn(PB) === "#111111" ? A : tone(A, 30)} !important;
+      }
+
+      /* Sidebar: candy-cane edge on the right */
+      html aside[data-component="sidebar"] {
+        background-color: ${SIDE} !important;
+        background-image:
+          ${stripe("-45deg", 6)},
+          radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1.6px),
+          radial-gradient(ellipse at 50% 0%, ${rgba(A, 18)}, transparent 60%) !important;
+        background-size: 5px 100%, 18px 18px, auto !important;
+        background-position: right top, 0 0, 0 0 !important;
+        background-repeat: no-repeat, repeat, no-repeat !important;
+        border-right: none !important;
+        color: ${iSide};
+      }
+
+      aside[data-component="sidebar"] article.group\\/row,
+      aside[data-component="sidebar"] [data-interest-chip],
+      aside[data-component="sidebar"] > div.mb-\\[7px\\].mb-\\[7px\\] > button,
+      aside[data-component="sidebar"] > div.mb-\\[7px\\].mb-\\[7px\\] > a {
+        background-color: ${shade(SIDE, 25)} !important;
+        background-image: none !important;
+        border: 1px solid ${rgba(SNOW, 12)} !important;
+        border-radius: 12px !important;
+        box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25) !important;
+        color: ${iSide} !important;
+      }
+
+      aside[data-component="sidebar"] article.group\\/row:hover,
+      aside[data-component="sidebar"] [data-interest-chip]:hover,
+      aside[data-component="sidebar"] > div.mb-\\[7px\\].mb-\\[7px\\] > button:hover,
+      aside[data-component="sidebar"] > div.mb-\\[7px\\].mb-\\[7px\\] > a:hover {
+        background-color: ${shade(SIDE, 12)} !important;
+        border-color: ${sideHl} !important;
+      }
+
+      html aside[data-component="sidebar"] article.group\\/row.group\\/row:hover :is(span, div, p),
+      html aside[data-component="sidebar"] [data-interest-chip]:hover :is(span, div) {
+        color: ${sideHl} !important;
+      }
+
+      aside[data-component="sidebar"] > div.-mb-0\\.5.mt-1\\.5 > p,
+      aside[data-component="sidebar"] section > div.-mb-0\\.5 > span {
+        font-family: ${head} !important;
+        font-size: 16px !important;
+        letter-spacing: 0.04em !important;
+        color: ${sideHl} !important;
+      }
+
+      html aside[data-component="sidebar"] > div.absolute.bottom-2 {
+        background-color: ${shade(SIDE, 30)} !important;
+        background-image: ${stripe("-45deg", 5)} !important;
+        background-size: 100% 4px !important;
+        background-repeat: no-repeat !important;
+        box-shadow: none !important;
+      }
+
+      /* Buttons: glossy candy */
+      [data-component="mic-button"],
+      [data-component="mic-button"].bg-\\[\\#5865f2\\],
+      [data-component="mic-button"]:hover,
+      html [data-chatbox] button.bg-primary {
+        background-color: ${A} !important;
+        background-image: ${gloss} !important;
+        border: 2px solid ${SNOW} !important;
+        border-radius: 12px !important;
+        box-shadow: 0 3px 0 ${shade(A, 45)} !important;
+        color: ${iA} !important;
+      }
+
+      ${pill} {
+        background-color: ${shade(SIDE, 22)} !important;
+        background-image: none !important;
+        border: 1px solid ${rgba(A, 50)} !important;
+        border-radius: 12px !important;
+        box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25) !important;
+        color: ${sideHl} !important;
+      }
+
+      html aside[data-component="sidebar"] [data-component="add-interest-input"] *,
+      html aside[data-component="sidebar"] > div.absolute.bottom-2 :is(button, a),
+      html aside[data-component="sidebar"] > div.absolute.bottom-2 :is(button, a) * {
+        color: ${sideHl} !important;
+      }
+
+      aside[data-component="sidebar"] [data-cy-badge] {
+        background-image: ${gloss} !important;
+        background-color: ${A} !important;
+        color: ${iA} !important;
+        border-radius: 50% !important;
+        box-shadow: 0 0 0 1.5px ${SNOW} !important;
+      }
+
+      .bg-call-screen-inchat-bg,
+      .dark\\:bg-call-screen-inchat-bg {
+        background: ${shade(PAPER, 35)} !important;
+        border: 2px solid ${rgba(A, 50)} !important;
+        border-radius: 12px !important;
+      }
+
+      .audio-seek { --audio-fill: ${A} !important; --audio-rest: ${rgba(iPB, 25)} !important; }
+      html [data-msg-row][data-irc-mine="true"] .audio-seek { --audio-fill: ${iS} !important; --audio-rest: ${rgba(iS, 30)} !important; }
+
+      /* Scrollbars */
+      html, [data-chatbox], aside[data-component="sidebar"] {
+        scrollbar-width: thin;
+        scrollbar-color: ${A} ${shade(PAPER, 25)};
+      }
+
+      /* =========================================================
+         Suggestion cards: candy frame, snow cap, glossy Wave chip
+         ========================================================= */
+      html [data-suggestion-card] {
+        background:
+          radial-gradient(ellipse at 50% 0%, ${rgba(A, 12)}, transparent 65%) padding-box,
+          linear-gradient(${PAPER}, ${PAPER}) padding-box,
+          ${stripe("-45deg", 6)} border-box !important;
+        border: 4px solid transparent !important;
+        border-radius: 18px !important;
+        box-shadow: 0 4px 0 ${shade(A, 45)}, 0 8px 18px rgba(0, 0, 0, 0.28) !important;
+        transition: transform 0.15s ease-out, box-shadow 0.15s ease-out !important;
+      }
+
+      html [data-suggestion-card]:hover {
+        border-color: transparent !important;
+        box-shadow: 0 6px 0 ${shade(A, 45)}, 0 0 0 2px ${GOLD}, 0 0 22px ${rgba(GOLD, 40)} !important;
+        transform: translateY(-2px);
+      }
+
+      [data-component="suggestions-grid"] div:has(> [data-suggestion-card])::before {
+        content: "";
+        position: absolute;
+        left: -6px;
+        right: -6px;
+        top: -11px;
+        height: 22px;
+        background: ${svgUrl(xmasSnowCap())} repeat-x 0 0 / 110px 22px;
+        filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.18));
+        pointer-events: none;
+        z-index: 3;
+      }
+
+      html [data-suggestion-card] [data-part="card-name"] {
+        font-family: ${head} !important;
+        font-weight: 400 !important;
+        letter-spacing: 0.02em !important;
+        color: ${iPaper} !important;
+      }
+
+      html [data-suggestion-card] [data-part="chip"] {
+        background-color: ${A} !important;
+        background-image: ${gloss} !important;
+        border: 1.5px solid ${shade(A, 35)} !important;
+        box-shadow: 0 2px 0 ${shade(A, 45)} !important;
+        color: ${iA} !important;
+      }
+
+      html [data-suggestion-card] [data-part="chip"] :is(svg, span, div) { color: ${iA} !important; }
+
+      html [data-suggestion-card] .rounded-\\[11px\\] {
+        background-color: ${rgba(PB, 60)} !important;
+        border: 1px solid ${rgba(iPaper, 10)} !important;
+        border-radius: 12px !important;
+      }
+
+      html [data-suggestion-card] .text-text-color { color: ${iPaper} !important; }
+
+      /* Group cards: last message strip */
+      html [data-suggestion-card] div.mt-2.h-10 {
+        background-color: ${rgba(PB, 55)} !important;
+        border: 1px dashed ${rgba(A, 50)} !important;
+        border-radius: 12px !important;
+        padding: 0 6px !important;
+      }
+
+      /* Loading placeholders */
+      [data-component="suggestions-grid"] .skeleton-shimmer {
+        background-color: ${PB} !important;
+        border-radius: 18px !important;
+      }
+
+      /* =========================================================
+         Profile modal: candy frame, snow cap, glossy controls, winter banner
+         ========================================================= */
+      html [data-component="my-account"] {
+        background:
+          radial-gradient(ellipse at 50% 0%, ${rgba(A, 12)}, transparent 55%) padding-box,
+          linear-gradient(${PAPER}, ${PAPER}) padding-box,
+          ${stripe("-45deg", 8)} border-box !important;
+        border: 6px solid transparent !important;
+        border-radius: 28px !important;
+        box-shadow: 0 6px 0 ${shade(A, 45)}, 0 18px 44px rgba(0, 0, 0, 0.45) !important;
+      }
+
+      html [data-component="my-account"]::before {
+        content: "";
+        position: absolute;
+        left: 14px;
+        right: 14px;
+        top: -17px;
+        height: 28px;
+        background: ${svgUrl(xmasSnowCap())} repeat-x 0 0 / 140px 28px;
+        filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.2));
+        pointer-events: none;
+        z-index: 3;
+      }
+
+      html [data-component="my-account"] :is(div.mb-\\[13px\\].font-extrabold, .mb-4.font-bold.text-text-color) {
+        font-family: ${head} !important;
+        font-size: 17px !important;
+        line-height: 1.1 !important;
+        font-weight: 400 !important;
+        letter-spacing: 0.03em !important;
+        color: ${paperHl} !important;
+      }
+
+      html [data-component="my-account"] :is(.bg-input-on-surface-bg:not(.absolute), [data-component="my-interests"], [data-component="social-links-input"]) {
+        background-color: ${PB} !important;
+        background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.12), transparent 16px) !important;
+        border: 2.5px solid ${rgba(A, 65)} !important;
+        border-radius: 16px !important;
+        transition: border-color 0.15s, box-shadow 0.15s;
+      }
+
+      html [data-component="my-account"] :is(.bg-input-on-surface-bg:not(.absolute), [data-component="my-interests"], [data-component="social-links-input"]):focus-within {
+        border-color: ${GOLD} !important;
+        box-shadow: 0 0 0 3px ${rgba(GOLD, 25)} !important;
+      }
+
+      html [data-component="my-account"] a.bg-input-on-surface-bg:hover {
+        border-color: ${GOLD} !important;
+        transform: translateY(-1px);
+      }
+
+      html [data-component="my-account"] .bg-input-on-surface-bg.absolute { background: transparent !important; }
+
+      html [data-component="my-account"] :is(input, textarea, h3, h4) { color: ${iPB} !important; }
+
+      html [data-component="my-account"] [data-component="add-interest-input"],
+      html [data-component="my-account"] .bg-primary {
+        background-color: ${A} !important;
+        background-image: ${gloss} !important;
+        border: 2px solid ${SNOW} !important;
+        box-shadow: 0 3px 0 ${shade(A, 45)} !important;
+        color: ${iA} !important;
+      }
+
+      html [data-component="my-account"] [data-component="add-interest-input"] *,
+      html [data-component="my-account"] .bg-primary * { color: ${iA} !important; }
+
+      /* "All" filter chip: glossy green */
+      html [data-component="my-interests"] .bg-\\[\\#171717\\] {
+        background-color: ${S} !important;
+        background-image: ${gloss} !important;
+        border: 2px solid ${SNOW} !important;
+        box-shadow: 0 3px 0 ${shade(S, 45)} !important;
+      }
+
+      html [data-component="my-interests"] .bg-\\[\\#171717\\] * { color: ${iS} !important; }
+
+      html [data-component="my-account"] [data-interest-chip] {
+        background-color: ${shade(PB, 14)} !important;
+        background-image: none !important;
+        border: 1.5px solid ${rgba(A, 35)} !important;
+        border-radius: 12px !important;
+      }
+
+      html [data-component="my-account"] [data-interest-chip]:hover { border-color: ${GOLD} !important; }
+
+      html [data-component="my-account"] [data-interest-chip] :is(span, p, div, button) { color: ${iPB} !important; }
+
+      html [data-component="my-account"] .bg-social-link-item-bg {
+        background-color: ${shade(PB, 14)} !important;
+        border-color: ${rgba(A, 35)} !important;
+      }
+
+      /* Empty banners (no uploaded picture): winter night with a sign from the pack */
+      html [data-component="my-banner"]:not([style*="url("]):not(:has(img)),
+      html [data-component="profile-banner"]:not([style*="url("]):not(:has(img)),
+      html [data-component="group-banner"]:not([style*="url("]):not(:has(img)) {
+        background:
+          url("${xmasImg("sign-north-pole")}") right 7% bottom 10px / auto 78% no-repeat,
+          ${svgUrl(xmasHills())} left bottom / 100% 34% no-repeat,
+          radial-gradient(rgba(255, 255, 255, 0.55) 1px, transparent 1.6px) 0 0 / 18px 18px,
+          radial-gradient(rgba(255, 255, 255, 0.35) 1px, transparent 1.4px) 9px 9px / 18px 18px,
+          linear-gradient(180deg, ${shade(BG, 25)} 0%, ${shade(S, 35)} 100%) !important;
+      }
+
+      html [data-component="profile-banner"]:not([style*="url("]):not(:has(img)),
+      html [data-component="group-banner"]:not([style*="url("]):not(:has(img)) {
+        background-image:
+          url("${xmasImg("sign-happy-holidays")}"),
+          ${svgUrl(xmasHills())},
+          radial-gradient(rgba(255, 255, 255, 0.55) 1px, transparent 1.6px),
+          radial-gradient(rgba(255, 255, 255, 0.35) 1px, transparent 1.4px),
+          linear-gradient(180deg, ${shade(BG, 25)} 0%, ${shade(S, 35)} 100%) !important;
+      }
+
+      ${fx ? `
+        /* Santa hats on card avatars and on the profile picture */
+        html [data-suggestion-card] > div:first-child { overflow: visible !important; }
+
+        html [data-suggestion-card] > div:first-child > div:first-child::after,
+        html div:has(> [data-component="my-avatar"])::after {
+          content: "";
+          position: absolute;
+          background: ${svgUrl(xmasHat())} no-repeat center / contain;
+          transform: rotate(-22deg);
+          pointer-events: none;
+          z-index: 11;
+        }
+
+        html [data-suggestion-card] > div:first-child > div:first-child::after {
+          left: -14px;
+          top: -18px;
+          width: 46px;
+          height: 37px;
+        }
+
+        html div:has(> [data-component="my-avatar"])::after {
+          left: -18px;
+          top: -30px;
+          width: 104px;
+          height: 82px;
+          z-index: 20;
+        }
+      ` : ""}
+
+      /* Overlay: snowfall canvas always, decorations only with Style FX */
+      #${XMAS_FX_ID} {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 10000;
+        overflow: hidden;
+      }
+
+      #${XMAS_FX_ID} canvas.xm-snow {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+
+      ${fx ? `
+        #${XMAS_FX_ID} .xm-lights {
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 34px;
+          background: ${svgUrl(xmasLights(0))} repeat-x 0 0 / 140px 34px;
+        }
+
+        #${XMAS_FX_ID} .xm-glow-a { background-image: ${svgUrl(xmasLights(1))}; animation: xm-twinkle 2.4s ease-in-out infinite; }
+        #${XMAS_FX_ID} .xm-glow-b { background-image: ${svgUrl(xmasLights(2))}; animation: xm-twinkle 2.4s ease-in-out infinite 1.2s; }
+
+        #${XMAS_FX_ID} img { position: absolute; display: block; user-select: none; }
+
+        #${XMAS_FX_ID} .xm-left { position: absolute; left: 258px; bottom: 0; width: 120px; height: 100px; }
+        #${XMAS_FX_ID} .xm-post { left: 0; bottom: 0; height: 96px; }
+        #${XMAS_FX_ID} .xm-santa {
+          left: 52px;
+          bottom: 2px;
+          height: 72px;
+          transform-origin: 50% 100%;
+          animation: xm-bob 3.2s ease-in-out infinite;
+        }
+
+        #${XMAS_FX_ID} .xm-pile { position: absolute; right: -6px; bottom: -6px; width: 170px; height: 70px; }
+        #${XMAS_FX_ID} .xm-mound { left: 0; bottom: 0; width: 170px; }
+        #${XMAS_FX_ID} .xm-g1 { left: 22px; bottom: 18px; height: 42px; }
+        #${XMAS_FX_ID} .xm-g2 { left: 60px; bottom: 14px; height: 34px; }
+        #${XMAS_FX_ID} .xm-g3 { left: 96px; bottom: 16px; height: 38px; }
+        #${XMAS_FX_ID} .xm-g4 { left: 74px; bottom: 44px; height: 24px; transform: rotate(-8deg); }
+
+        @keyframes xm-twinkle {
+          0%, 100% { opacity: 0.15; }
+          50% { opacity: 1; }
+        }
+
+        @keyframes xm-bob {
+          0%, 100% { transform: rotate(0deg); }
+          50% { transform: rotate(-3deg) translateY(-2px); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          #${XMAS_FX_ID} .xm-glow, #${XMAS_FX_ID} .xm-santa { animation: none; }
+        }
+      ` : ""}
+    `;
+  }
+
 function buildBrutalCss(rawSettings, fontStack) {
     // Text colours follow the surface they sit on, so bright colours always get dark text.
     const settings = { ...rawSettings, textColor: inkOn(rawSettings.bubbleColor) };
@@ -4575,6 +5510,38 @@ function skeuoDefsMarkup() {
     fx.innerHTML = spookyFxMarkup(blood === "1");
     document.documentElement.appendChild(fx);
   }
+
+  // Christmas overlay: snowfall canvas (settings.xmasSnow) plus decorations (Style FX).
+  // Rebuilt only when one of those switches or the snow colour changes.
+  function syncXmasOverlay() {
+    const on = activeMode(currentSettings) === "xmas" && window.top === window;
+    const existing = document.getElementById(XMAS_FX_ID);
+    const snow = currentSettings.xmasSnow !== false;
+    const deco = currentSettings.cyberFx !== false;
+    if (!on || (!snow && !deco)) {
+      if (existing) existing.remove();
+      return;
+    }
+    // White snow disappears on bright backgrounds, so use frosty blue there
+    const snowColor = inkOn(currentSettings.bgColor) === "#111111" ? "#9cc3e0" : "#ffffff";
+    const sig = (snow ? "s" : "") + (deco ? "d" : "") + snowColor;
+    if (existing && existing.getAttribute("data-sig") === sig) return;
+    if (existing) existing.remove();
+    if (!document.documentElement || !document.body) return;
+    const fx = document.createElement("div");
+    fx.id = XMAS_FX_ID;
+    fx.setAttribute("data-sig", sig);
+    fx.setAttribute("aria-hidden", "true");
+    if (deco) fx.innerHTML = xmasFxMarkup();
+    let canvas = null;
+    if (snow) {
+      canvas = document.createElement("canvas");
+      canvas.className = "xm-snow";
+      fx.appendChild(canvas);
+    }
+    document.documentElement.appendChild(fx);
+    if (canvas) startSnow(canvas, snowColor);
+  }
   const IRC_NICK_PALETTE = [
     "#5294e2",
     "#2ecc71",
@@ -4598,7 +5565,7 @@ function skeuoDefsMarkup() {
     const mode = activeMode(currentSettings);
     if (!mode) return;
     // Cyber and skeuo styles both use the per-bubble tag attributes
-    const cyber = mode === "cyber" || mode === "skeuo" || mode === "arcade" || mode === "brutal" || mode === "spooky";
+    const cyber = mode === "cyber" || mode === "skeuo" || mode === "arcade" || mode === "brutal" || mode === "spooky" || mode === "xmas";
 
     const myInput = document.querySelector('[data-component="my-username"]');
     const myName = (myInput && myInput.value && myInput.value.trim()) ? myInput.value.trim() : "you";
@@ -4710,7 +5677,7 @@ function skeuoDefsMarkup() {
   // Only attributes are touched, never DOM nodes.
   function syncCyberTags() {
     const mode = activeMode(currentSettings);
-    if (mode !== "cyber" && mode !== "skeuo" && mode !== "arcade" && mode !== "brutal" && mode !== "spooky") {
+    if (mode !== "cyber" && mode !== "skeuo" && mode !== "arcade" && mode !== "brutal" && mode !== "spooky" && mode !== "xmas") {
       document.querySelectorAll("[data-cy-title]").forEach((el) => el.removeAttribute("data-cy-title"));
       document.querySelectorAll("[data-cy-badge]").forEach((el) => el.removeAttribute("data-cy-badge"));
       return;
@@ -4918,6 +5885,7 @@ function skeuoDefsMarkup() {
         : (mode === "arcade" && useDefaultFont) ? "arcade"
         : (mode === "brutal" && useDefaultFont) ? "brutal"
         : (mode === "spooky" && useDefaultFont) ? "spooky"
+        : (mode === "xmas" && useDefaultFont) ? "xmas"
         : (mode === "irc" && useDefaultFont) ? "jetbrains-mono"
         : currentSettings.fontFamily;
       ensureGoogleFont(fontKey);
@@ -4953,6 +5921,7 @@ function skeuoDefsMarkup() {
     syncCyberOverlay();
     syncSkeuoOverlay();
     syncSpookyOverlay();
+    syncXmasOverlay();
   }
 
   function updateSettings(settings) {
